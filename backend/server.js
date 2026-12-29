@@ -1,12 +1,13 @@
-const fs = require("fs");
-const uuid = require("uuid");
-const Koa = require("koa");
-const Router = require("@koa/router");
-const bodyParser = require("koa-bodyparser");
-const cors = require("@koa/cors");
-const multer = require("@koa/multer");
-const mount = require("koa-mount");
-const serve = require("koa-static");
+
+import fs from 'fs';
+import { v4 } from 'uuid';
+import Koa from 'koa';
+import Router from '@koa/router';
+import bodyParser from 'koa-bodyparser';
+import cors from '@koa/cors';
+import mount from 'koa-mount';
+import multer from '@koa/multer';
+import serve from 'koa-static';
 
 const router = new Router();
 
@@ -186,7 +187,7 @@ async function uploadImage(ctx) {
   });
   const originalname = ctx.request.file.originalname;
   const extension = originalname.split(".").at(-1);
-  const imageName = `${uuid.v4()}.${extension}`;
+  const imageName = `${v4()}.${extension}`;
   await fs.promises.writeFile(
     `${CONFIG_DIR}/images/${imageName}`,
     ctx.request.file.buffer
