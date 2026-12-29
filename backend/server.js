@@ -1,5 +1,5 @@
 
-import fs from 'fs';
+import { readFile, readdir, writeFile, mkdir, stat, chown, rename, rm } from 'fs/promises';
 import { v4 } from 'uuid';
 import Koa from 'koa';
 import Router from '@koa/router';
@@ -28,8 +28,7 @@ const app = new Koa();
 
 async function getTags(ctx) {
   const subPath = decodeURIComponent(ctx.request.url.substring("/tags".length));
-  const tags = await fs.promises
-    .readFile(`${CONFIG_DIR}/tags.json`)
+  const tags = await readFile(`${CONFIG_DIR}/tags.json`)
     .then((res) => JSON.parse(res.toString()))
     .catch((err) => ({}));
   const pathTags = JSON.stringify(tags[subPath]);
@@ -41,13 +40,12 @@ router.get("/tags/:path*", getTags);
 
 async function updateTagBackgroundColor(ctx) {
   const subPath = decodeURIComponent(ctx.request.url.substring("/tags".length));
-  const tags = await fs.promises
-    .readFile(`${CONFIG_DIR}/tags.json`)
+  const tags = await readFile(`${CONFIG_DIR}/tags.json`)
     .then((res) => JSON.parse(res.toString() || "{}"))
     .catch((err) => ({}));
   const tagsColors = ctx.request.body;
   const newTags = { ...tags, [subPath]: tagsColors };
-  await fs.promises.writeFile(
+  await writeFile(
     `${CONFIG_DIR}/tags.json`,
     JSON.stringify(newTags)
   );
@@ -64,13 +62,13 @@ router.get("/title", getTitle);
 
 async function getResource(ctx) {
   const path = ctx.request.url.substring("/resources".length);
-  const resources = await fs.promises.readdir(
+  const resources = await readdir(
     `${TASKS_DIR}/${decodeURIComponent(path)}`,
     { withFileTypes: true }
   ).catch(err => {
     console.log(err.code)
     if (err.code === 'ENOENT') {
-      fs.promises.mkdir(`${TASKS_DIR}/${decodeURIComponent(path)}`)
+      mkdir(`${TASKS_DIR}/${decodeURIComponent(path)}`)
       return [];
     }
   })
@@ -80,8 +78,7 @@ async function getResource(ctx) {
 
   const lanesWithFiles = await Promise.all(
     lanes.map(async (lane) => {
-      const filesPromises = await fs.promises
-        .readdir(`${TASKS_DIR}/${decodeURIComponent(`${path}`)}/${lane}`)
+      const filesPromises = await readdir(`${TASKS_DIR}/${decodeURIComponent(`${path}`)}/${lane}`)
         .then((files) =>
           files
             .filter(
@@ -89,12 +86,12 @@ async function getResource(ctx) {
                 fileName.endsWith(".md") && !fileName.startsWith(".")
             )
             .map(async (fileName) => {
-              const getFileContent = fs.promises.readFile(
+              const getFileContent = readFile(
                 `${TASKS_DIR}/${decodeURIComponent(
                   `${path}`
                 )}/${lane}/${fileName}`
               );
-              const getFileStats = fs.promises.stat(
+              const getFileStats = stat(
                 `${TASKS_DIR}/${decodeURIComponent(
                   `${path}`
                 )}/${lane}/${fileName}`
@@ -128,12 +125,12 @@ async function createResource(ctx) {
   const isFile = ctx.request.body?.isFile;
   const content = ctx.request.body?.content || "";
   if (isFile) {
-    await fs.promises.writeFile(`${TASKS_DIR}/${subPath}`, content);
+    await writeFile(`${TASKS_DIR}/${subPath}`, content);
   } else {
-    await fs.promises.mkdir(`${TASKS_DIR}/${subPath}`);
+    await mkdir(`${TASKS_DIR}/${subPath}`);
   }
   if (PUID && PGID) {
-    await fs.promises.chown(`${TASKS_DIR}/${subPath}`, PUID, PGID);
+    await chown(`${TASKS_DIR}/${subPath}`, PUID, PGID);
   }
   ctx.status = 201;
 }
@@ -147,7 +144,7 @@ async function updateResource(ctx) {
     " "
   );
   if (newPath !== oldPath) {
-    await fs.promises.rename(
+    await rename(
       `${TASKS_DIR}/${oldPath}`,
       `${TASKS_DIR}/${newPath}`
     );
@@ -157,13 +154,13 @@ async function updateResource(ctx) {
 
   const isFile = fs.lstatSync(`${TASKS_DIR}/${newPath}`).isFile();
   if (isFile && newContent !== undefined) {
-    await fs.promises.writeFile(
+    await writeFile(
       `${TASKS_DIR}/${newPath}`,
       newContent
     );
   }
   if (PUID && PGID) {
-    await fs.promises.chown(`${TASKS_DIR}/${newPath}`, PUID, PGID);
+    await chown(`${TASKS_DIR}/${newPath}`, PUID, PGID);
   }
   ctx.status = 204;
 }
@@ -172,7 +169,7 @@ router.patch("/resource/:path*", updateResource);
 
 async function deleteResource(ctx) {
   const subPath = decodeURIComponent(ctx.request.url.substring("/resources".length));
-  await fs.promises.rm(`${TASKS_DIR}/${subPath}`, {
+  await rm(`${TASKS_DIR}/${subPath}`, {
     force: true,
     recursive: true,
   });
@@ -182,18 +179,18 @@ async function deleteResource(ctx) {
 router.delete("/resource/:path*", deleteResource);
 
 async function uploadImage(ctx) {
-  await fs.promises.mkdir(`${CONFIG_DIR}/images`, {
+  await mkdir(`${CONFIG_DIR}/images`, {
     recursive: true,
   });
   const originalname = ctx.request.file.originalname;
   const extension = originalname.split(".").at(-1);
   const imageName = `${v4()}.${extension}`;
-  await fs.promises.writeFile(
+  await writeFile(
     `${CONFIG_DIR}/images/${imageName}`,
     ctx.request.file.buffer
   );
   if (PUID && PGID) {
-    await fs.promises.chown(
+    await chown(
       `${CONFIG_DIR}/images/${imageName}`,
       PUID,
       PGID
@@ -208,12 +205,11 @@ router.post("/image", multerInstance.single("file"), uploadImage);
 async function updateSort(ctx) {
   const subPath = decodeURIComponent(ctx.request.url.substring("/sort".length));
   const newSort = { [subPath]: ctx.request.body || {} };
-  const currentSort = await fs.promises
-    .readFile(`${CONFIG_DIR}/sort.json`)
+  const currentSort = await readFile(`${CONFIG_DIR}/sort.json`)
     .then((res) => JSON.parse(res.toString()))
     .catch((err) => []);
   const mergedSort = JSON.stringify({ ...(currentSort || {}), ...newSort });
-  await fs.promises.writeFile(
+  await writeFile(
     `${CONFIG_DIR}/sort.json`,
     mergedSort
   );
@@ -227,8 +223,7 @@ router.put("/sort/:path*", updateSort);
 
 async function getSort(ctx) {
   const subPath = decodeURIComponent(ctx.request.url.substring("/sort".length));
-  const sort = await fs.promises
-    .readFile(`${CONFIG_DIR}/sort.json`)
+  const sort = await readFile(`${CONFIG_DIR}/sort.json`)
     .then((res) => JSON.parse(res.toString()))
     .catch((err) => []);
   const pathSort = JSON.stringify(sort[subPath]);
@@ -286,7 +281,7 @@ app.use(mount((`${BASE_PATH || '/'}`), (ctx, next) => {
 }));
 
 async function getfilesPaths(dirPath) {
-  const dirsAndFiles = (await fs.promises.readdir(dirPath,
+  const dirsAndFiles = (await readdir(dirPath,
     { withFileTypes: true }
   ));
   const files = dirsAndFiles
@@ -302,17 +297,17 @@ async function getfilesPaths(dirPath) {
 }
 
 async function removeUnusedImages() {
-  await fs.promises.mkdir(TASKS_DIR, { recursive: true });
+  await mkdir(TASKS_DIR, { recursive: true });
   const tasksDir = TASKS_DIR;
   const allFiles = await getfilesPaths(tasksDir)
-  const filesReadPromises = allFiles.map(file => fs.promises.readFile(file))
+  const filesReadPromises = allFiles.map(file => readFile(file))
   const filesContents = await Promise.all(filesReadPromises).then(buffers => buffers.map(buffer => buffer.toString()));
   const imagesBeingUsed = filesContents
     .map((content) => content.match(/!\[[^\]]*\]\(([^\s]+[.]*)\)/g))
     .flat()
     .filter((image) => !!image && image.includes("_api/image/"))
     .map((image) => image.split("_api/image/")[1].slice(0, -1));
-  const allImages = await fs.promises.readdir(
+  const allImages = await readdir(
     `${CONFIG_DIR}/images`
   );
   const unusedImages = allImages.filter(
@@ -320,7 +315,7 @@ async function removeUnusedImages() {
   );
   await Promise.all(
     unusedImages.map((image) =>
-      fs.promises.rm(`${CONFIG_DIR}/images/${image}`)
+      rm(`${CONFIG_DIR}/images/${image}`)
     )
   );
 }
@@ -341,8 +336,8 @@ if (localImagesCleanupInterval) {
 }
 
 console.log('API starting at ' + PORT)
-fs.promises.mkdir(CONFIG_DIR, { recursive: true });
+mkdir(CONFIG_DIR, { recursive: true });
 if (PUID && PGID) {
-  fs.promises.chown(CONFIG_DIR, PUID, PGID);
+  chown(CONFIG_DIR, PUID, PGID);
 }
 app.listen(PORT);
